@@ -38,6 +38,7 @@ Follow these steps to get the application running locally for development and te
 
 **Backend:**
 
+进入backend文件夹，pip install . 会按照当前目录里的.toml文件记录的内容来安装依赖包
 ```bash
 cd backend
 pip install .
@@ -45,6 +46,7 @@ pip install .
 
 **Frontend:**
 
+进入frontend文件夹，npm install会按照当前目录的package.json记录的内容来安装依赖包，并生成node_modules文件夹
 ```bash
 cd frontend
 npm install
@@ -54,6 +56,7 @@ npm install
 
 **Backend & Frontend:**
 
+需要进入到根目录里运行make dev命令，会按照Makefile文件记录的内容来同时启动前端和后端服务。如果windows没有安装
 ```bash
 make dev
 ```

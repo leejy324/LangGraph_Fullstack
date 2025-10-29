@@ -54,6 +54,7 @@ def generate_query(state: OverallState, config: RunnableConfig) -> QueryGenerati
     Returns:
         Dictionary with state update, including search_query key containing the generated queries
     """
+    # from_runnable_config 是 Configuration 类的一个类方法
     configurable = Configuration.from_runnable_config(config)
 
     # check for custom initial search query count
@@ -62,31 +63,53 @@ def generate_query(state: OverallState, config: RunnableConfig) -> QueryGenerati
 
     # init Gemini 2.0 Flash
     llm = ChatGoogleGenerativeAI(
-        model=configurable.query_generator_model,
-        temperature=1.0,
-        max_retries=2,
-        api_key=os.getenv("GEMINI_API_KEY"),
+        # configurable是Configuration类的实例，query_generator_model是它的一个属性
+        model = configurable.query_generator_model,
+        temperature = 1.0,
+        max_retries = 2,
+        api_key = os.getenv("GEMINI_API_KEY"),
     )
+
+    # .with_structured_output()是LangChain的一个方法，用于强制模型按照指定的数据结构返回结果
+    # 这行代码确保LLM在接收到prompt后，会返回一个符合 SearchQueryList结构的JSON对象，而不是普通的文本输出
     structured_llm = llm.with_structured_output(SearchQueryList)
 
     # Format the prompt
+    # get_current_date()是prompts.py里的一个函数
     current_date = get_current_date()
+
+    # 使用prompts.py里的query_writer_instructions模板，生成最终的prompt
     formatted_prompt = query_writer_instructions.format(
-        current_date=current_date,
-        research_topic=get_research_topic(state["messages"]),
-        number_queries=state["initial_search_query_count"],
+        current_date = current_date,
+        # get_research_topic是utils.py里的一个函数
+        research_topic = get_research_topic(state["messages"]),
+        number_queries = state["initial_search_query_count"],
     )
+
     # Generate the search queries
     result = structured_llm.invoke(formatted_prompt)
+
+    # 是LangGraph中更新状态的标准方式。 LangGraph使用字典来管理状态流转：
+    # 每个LangGraph节点函数必须返回一个字典；这个字典的内容会**合并（merge）**到当前的全局状态中；状态在节点之间传递和更新。
+    # 创建一个字典，将result.query这个列表赋值给search_query键
     return {"search_query": result.query}
 
-
+# 这个函数是LangGraph中的条件路由函数，它的作用是将一个查询列表拆分成多个并行执行的Web研究任务
 def continue_to_web_research(state: QueryGenerationState):
     """LangGraph node that sends the search queries to the web research node.
 
     This is used to spawn n number of web research nodes, one for each search query.
     """
     return [
+        # Send是LangGraph的动态并行执行机制。
+        # Send("web_research", {...}) 表示发送一个任务到web_research节点
+        # 每个Send对象都会触发一次独立的 web_research 节点执行，所有任务并行执行，而不是串行
+        # 返回的 Send 列表：
+        #   [
+        #       Send("web_research", {"search_query": "什么是人工智能", "id": 0}),
+        #       Send("web_research", {"search_query": "AI 应用领域", "id": 1}),
+        #       Send("web_research", {"search_query": "AI 发展趋势", "id": 2})
+        #   ]
         Send("web_research", {"search_query": search_query, "id": int(idx)})
         for idx, search_query in enumerate(state["search_query"])
     ]
@@ -106,25 +129,35 @@ def web_research(state: WebSearchState, config: RunnableConfig) -> OverallState:
     """
     # Configure
     configurable = Configuration.from_runnable_config(config)
+
+    # Format the prompt
     formatted_prompt = web_searcher_instructions.format(
-        current_date=get_current_date(),
-        research_topic=state["search_query"],
+        current_date = get_current_date(),
+        research_topic = state["search_query"],
     )
 
     # Uses the google genai client as the langchain client doesn't return grounding metadata
     response = genai_client.models.generate_content(
-        model=configurable.query_generator_model,
-        contents=formatted_prompt,
-        config={
+        model = configurable.query_generator_model,
+        contents = formatted_prompt,
+        config = {
             "tools": [{"google_search": {}}],
             "temperature": 0,
         },
     )
+
     # resolve the urls to short urls for saving tokens and time
     resolved_urls = resolve_urls(
-        response.candidates[0].grounding_metadata.grounding_chunks, state["id"]
+        # 第一个参数是一个深层属性访问链，用来获取Google Gemini模型响应中的网页引用信息
+        # response                      # Gemini API的完整响应对象
+        #   ├── candidates[0]           # 第一个候选响应（通常只有一个）
+        #       ├── grounding_metadata  # 引用元数据（包含网页来源信息）
+        #           └── grounding_chunks # 具体的网页片段引用列表
+        response.candidates[0].grounding_metadata.grounding_chunks, state["id"] # 这是当前Web研究任务的唯一标识符。
     )
+
     # Gets the citations and adds them to the generated text
+    # citations是一个列表，包含从Gemini模型响应中提取的引用信息
     citations = get_citations(response, resolved_urls)
     modified_text = insert_citation_markers(response.text, citations)
     sources_gathered = [item for citation in citations for item in citation["segments"]]
