@@ -1,4 +1,6 @@
 from typing import Any, Dict, List
+
+# LangChain的AnyMessage是一个联合类型（Union Type），它可以表示多种不同类型的消息对象，可以是AIMessage、HumanMessage等
 from langchain_core.messages import AnyMessage, AIMessage, HumanMessage
 
 
@@ -6,7 +8,7 @@ def get_research_topic(messages: List[AnyMessage]) -> str:
     """
     Get the research topic from the messages.
     """
-     # check if request has a history and combine the messages into a single string
+  # check if request has a history and combine the messages into a single string
     # 在LangChain的消息系统中，HumanMessage对象有content属性存储用户输入的文本，AIMessage对象有content属性存储AI生成的回复文本，所有继承自AnyMessage的消息类型都有content属性
     if len(messages) == 1:
         research_topic = messages[-1].content
@@ -32,7 +34,6 @@ def resolve_urls(urls_to_resolve: List[Any], id: int) -> Dict[str, str]:
     #       GroundingChunk(web=WebMetadata(uri="https://example.com/article1", title="Article 1")),
     #       GroundingChunk(web=WebMetadata(uri="https://news.com/story", title="News Story"))
     #   ]
-
     urls = [site.web.uri for site in urls_to_resolve]
 
     # Create a dictionary that maps each unique URL to its first occurrence index
@@ -71,7 +72,10 @@ def insert_citation_markers(text, citations_list):
 
     modified_text = text
     for citation_info in sorted_citations:
-        # 获取当前引用的结束位置, 比如end_idx = 15，表示要在第15个字符后插入引用
+      # 获取当前引用的结束位置, 比如end_idx = 15，表示要在第15个字符后插入引用
+        # 这些索引指向原始文本中的位置
+        # 但是因为我们从末尾开始迭代
+        # 所以相对于已经处理过的字符串部分，这些索引仍然保持有效
         end_idx = citation_info["end_index"]
 
         # 遍历该引用的所有段落（segments）
@@ -139,6 +143,7 @@ def get_citations(response, resolved_urls_map):
     ):
         return citations
 
+    # 函数遍历每个grounding_support，这些是Gemini模型生成的引用信息
     for support in candidate.grounding_metadata.grounding_supports:
         citation = {}
 
@@ -146,6 +151,7 @@ def get_citations(response, resolved_urls_map):
         if not hasattr(support, "segment") or support.segment is None:
             continue  # Skip this support if segment info is missing
 
+        # 获取起始索引，如果未指定，则默认为0
         start_index = (
             support.segment.start_index
             if support.segment.start_index is not None
@@ -163,7 +169,9 @@ def get_citations(response, resolved_urls_map):
 
         citation["segments"] = []
         if (
+            # 这里检查support对象是否存在名为 "grounding_chunk_indices" 的属性
             hasattr(support, "grounding_chunk_indices")
+            # 检查grounding_chunk_indices是否为空值，在Python中，任何非空、非零的值都被认为是True
             and support.grounding_chunk_indices
         ):
             for ind in support.grounding_chunk_indices:
