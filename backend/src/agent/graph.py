@@ -131,6 +131,7 @@ def web_research(state: WebSearchState, config: RunnableConfig) -> OverallState:
     configurable = Configuration.from_runnable_config(config)
 
     # Format the prompt
+    # web_searcher_instructions是一个提示词模板
     formatted_prompt = web_searcher_instructions.format(
         current_date = get_current_date(),
         research_topic = state["search_query"],

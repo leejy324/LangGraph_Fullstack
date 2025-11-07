@@ -38,6 +38,12 @@ make dev-frontend   # Frontend: http://localhost:5173
 # Quick CLI testing of the agent
 cd backend
 python examples/cli_research.py "What are the latest trends in renewable energy?"
+
+# Backend tests (requires uv)
+cd backend
+make test                    # Run unit tests
+make test_watch             # Run tests in watch mode
+make test TEST_FILE=tests/unit_tests/test_file.py  # Run specific test file
 ```
 
 ### Code Quality
@@ -45,9 +51,14 @@ python examples/cli_research.py "What are the latest trends in renewable energy?
 # Frontend linting
 cd frontend && npm run lint
 
-# Backend linting (uses ruff + mypy)
-cd backend && ruff check
-cd backend && mypy src/
+# Backend linting and formatting (uses make commands)
+cd backend && make lint          # Run ruff + mypy + format check
+cd backend && make format        # Auto-format code with ruff
+
+# Individual backend tools
+cd backend && ruff check .       # Linting
+cd backend && ruff format .      # Formatting
+cd backend && mypy src/          # Type checking
 ```
 
 ### Build & Deploy
@@ -116,6 +127,8 @@ Web searches run in parallel using LangGraph's `Send` mechanism:
 - Development: Backend serves API at `:2024`, frontend at `:5173`
 - Production: Combined server at `:8123` via Docker
 - Redis required for streaming, PostgreSQL for persistence in production
+- Required environment variables: `GEMINI_API_KEY` (backend/.env)
+- Optional: `LANGSMITH_API_KEY` for production tracing
 
 ## File Locations
 

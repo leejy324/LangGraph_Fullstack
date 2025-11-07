@@ -2,6 +2,7 @@ import os
 from pydantic import BaseModel, Field
 from typing import Any, Optional
 
+# 在 LangChain/LangGraph 中，RunnableConfig是一个标准的配置对象，用于在不同的运行阶段传递配置信息
 from langchain_core.runnables import RunnableConfig
 
 # 定义了一个 Configuration 类，继承自 Pydantic 的 BaseModel，用于管理 AI Agent 的各种配置参数

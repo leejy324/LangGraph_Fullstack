@@ -6,7 +6,8 @@ def get_research_topic(messages: List[AnyMessage]) -> str:
     """
     Get the research topic from the messages.
     """
-    # check if request has a history and combine the messages into a single string
+     # check if request has a history and combine the messages into a single string
+    # 在LangChain的消息系统中，HumanMessage对象有content属性存储用户输入的文本，AIMessage对象有content属性存储AI生成的回复文本，所有继承自AnyMessage的消息类型都有content属性
     if len(messages) == 1:
         research_topic = messages[-1].content
     else:
@@ -25,6 +26,13 @@ def resolve_urls(urls_to_resolve: List[Any], id: int) -> Dict[str, str]:
     Ensures each original URL gets a consistent shortened form while maintaining uniqueness.
     """
     prefix = f"https://vertexaisearch.cloud.google.com/id/"
+
+    # urls_to_resolve的示例结构：
+    #   urls_to_resolve = [
+    #       GroundingChunk(web=WebMetadata(uri="https://example.com/article1", title="Article 1")),
+    #       GroundingChunk(web=WebMetadata(uri="https://news.com/story", title="News Story"))
+    #   ]
+
     urls = [site.web.uri for site in urls_to_resolve]
 
     # Create a dictionary that maps each unique URL to its first occurrence index
@@ -50,31 +58,41 @@ def insert_citation_markers(text, citations_list):
     Returns:
         str: The text with citation markers inserted.
     """
-    # Sort citations by end_index in descending order.
-    # If end_index is the same, secondary sort by start_index descending.
-    # This ensures that insertions at the end of the string don't affect
-    # the indices of earlier parts of the string that still need to be processed.
+    # 按照结束索引（end_index）降序排序引用，目的是实现从后往前处理引用
+    # 如果结束索引相同，则按照开始索引（start_index）降序进行次要排序
+    # 这样做可以确保在字符串末尾的插入操作不会影响到前面部分还需要处理的字符串的索引
+    # sorted()返回一个新的排好序的列表（不修改原列表）
+    # citations_list是经由get_citations函数返回的嵌套着词典的列表
     sorted_citations = sorted(
+        # (c["end_index"], c["start_index"]) - 返回一个元组，包含两个值，用于排序
+        # 每个引用 c 被转换为元组：(end_index, start_index)，先按end_index排序，再按start_index排序
         citations_list, key=lambda c: (c["end_index"], c["start_index"]), reverse=True
     )
 
     modified_text = text
     for citation_info in sorted_citations:
-        # These indices refer to positions in the *original* text,
-        # but since we iterate from the end, they remain valid for insertion
-        # relative to the parts of the string already processed.
+        # 获取当前引用的结束位置, 比如end_idx = 15，表示要在第15个字符后插入引用
         end_idx = citation_info["end_index"]
+
+        # 遍历该引用的所有段落（segments）
+        # 为每个段落创建Markdown链接：[标题](链接)
+        # 例如：" [维基百科](https://short.url/1) [百度百科](https://short.url/2)"
         marker_to_insert = ""
         for segment in citation_info["segments"]:
             marker_to_insert += f" [{segment['label']}]({segment['short_url']})"
+
         # Insert the citation marker at the original end_idx position
         modified_text = (
+            # modified_text[:end_idx]插入位置前的文本
+            # modified_text[end_idx:]插入位置后的文本
+            # 什么从后往前处理？
+            # 如前面解释的，这样不会影响前面引用的索引位置。如果从前往后插入，每次插入都会改变后面的字符位置，导致后续引用插入位置错误。
             modified_text[:end_idx] + marker_to_insert + modified_text[end_idx:]
         )
 
     return modified_text
 
-
+# get_citations函数的主要作用是从Gemini模型的响应中提取和格式化引用信息。它处理模型的grounding metadata，为每个引用的文本段创建包含位置索引和链接信息的引用对象
 def get_citations(response, resolved_urls_map):
     """
     Extracts and formats citation information from a Gemini model's response.
@@ -105,12 +123,14 @@ def get_citations(response, resolved_urls_map):
               Returns an empty list if no valid candidates or grounding supports
               are found, or if essential data is missing.
     """
+    # 最终返回的对象，是一个嵌套着词典的列表
     citations = []
 
     # Ensure response and necessary nested structures are present
     if not response or not response.candidates:
         return citations
 
+    # 如果大模型返回的第一个candidate内容里不包含元数据则返回空列表
     candidate = response.candidates[0]
     if (
         not hasattr(candidate, "grounding_metadata")
